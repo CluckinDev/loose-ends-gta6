@@ -1,0 +1,8 @@
+name = "Loose Ends"
+version = "0.4.3"
+author = "Daimnik"
+description = "Your fingerprints stay on the bodies you touched. Wear the bandana (gloves come with it), or get rid of the body before it is found."
+library = "libloose_ends.so"
+requires = ["vise"]
+enabled = true
+abi = "1.0"
