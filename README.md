@@ -6,6 +6,8 @@ A single-player mod for GTA VI on PC.
 
 <!-- Screenshots go here -->
 
+> **Work in progress.** It is playable, but some things are not solved yet. See [Still to fix](#still-to-fix).
+
 Punch, grab, search or carry someone with bare hands, and if they are dead or die later, your prints are on them. If the body is found, the police know who you are, whatever you wear.
 
 ## Features
@@ -16,7 +18,7 @@ Punch, grab, search or carry someone with bare hands, and if they are dead or di
 - The police keep your prints for one day of game time.
 - A fingerprint joins the game's own row of red icons when you are identified.
 
-Works with [Undercover](https://github.com/Daimnik/undercover-gta6) and [Pickpocket](https://github.com/Daimnik/pickpocket-gta6) when they are installed.
+Works with [Undercover](https://github.com/CluckinDev/undercover-gta6) and [Pickpocket](https://github.com/CluckinDev/pickpocket-gta6) when they are installed.
 
 ## Requirements
 
@@ -42,13 +44,19 @@ Settings are at the top of the scripts. The names and comments in the code are i
 
 - `loose_ends/scripts/affaires.luau`: How long a body goes unnoticed (`OUBLI`), how long the police remember (`DOSSIER`), and the stars (`ETOILES`).
 
-## Known limits
+## Still to fix
 
-- Beta.
+- The red outfit icon can stay lit next to the fingerprint, when only your identity should be known.
+
+If you solve one of these, a pull request is very welcome.
 
 ## Build from source
 
 `./build.sh` compiles the small native module with any C compiler and puts the archives in `dist/`.
+
+## Make it yours
+
+Fork it, take it apart, fix what bothers you, or use it as the starting point for your own mod. You do not need to ask. The licence only asks that you keep the credits and share your version's source under the same terms.
 
 ## Credits
 
@@ -56,7 +64,7 @@ Settings are at the top of the scripts. The names and comments in the code are i
 - PengVIn (GPL-3.0): `pengvin_mod.h`, the mod interface
 - [VISE](https://github.com/letilav0/VISE) by letilav0 (MIT): the script engine this mod runs on
 
-Made with the help of Claude.
+Vibe-coded with Claude, tested in the game by hand.
 
 ## Licence
 
