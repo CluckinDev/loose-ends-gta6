@@ -30,7 +30,7 @@ Works with [Undercover](https://github.com/CluckinDev/undercover-gta6) and [Pick
 
 ### Linux (PengVIn)
 
-1. Download `loose-ends-0.4.3-pengvin.zip` from the **Releases** page.
+1. Download `loose-ends-0.4.5-pengvin.zip` from the **Releases** page.
 2. Extract the `loose_ends` folder into PengVIn's `mods` folder, usually `~/.local/share/PengVIn/mods`.
 3. Turn on VISE and Loose Ends in PengVIn, then restart the game.
 

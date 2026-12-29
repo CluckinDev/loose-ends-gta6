@@ -32,6 +32,7 @@ local BANDEAU = categories("bandanas masks wraps")
 BANDEAU[0xBF718B3A], BANDEAU[0xD2F55047], BANDEAU[0x398A31B5] = true, true, true -- cagoules
 local GANTS = categories("gloves")
 local BASE = 0x44E21C90
+local NOTRES: { [number]: boolean } = {} -- tous nos modèles : des gants de PNJ, jamais les vôtres
 local PAS = 0.5 -- s : relecture même si rien ne bouge ; un changement de pièce, lui, est vu à l'image même
 local STABLE = 1.5 -- s : sans les gants après ce temps, c'est une autre tenue
 local POSES_MAX = 4 -- en 10 s : ne pas se battre contre le jeu
@@ -68,6 +69,12 @@ local CHOIX: { homme: { Paire }, femme: { Paire } } = {
         { nom = "Work B", kit = 0xA89263D4, var = BASE, modeles = { "0x1FCBB1C72C678314", "0xF5F0E89DCD5005DA" } },
     },
 }
+
+for _, l in { CHOIX.homme, CHOIX.femme } do
+    for _, c in l do
+        NOTRES[c.kit] = true
+    end
+end
 
 local function appel(nom: string, sig: string, ...: any): (boolean, ...any)
     return pcall(vise.native.call, nom, sig, ...)
@@ -235,8 +242,102 @@ local function sans_gants(l: { any }): { any }
     end
     return v
 end
+
+-- La tenue d'après, préparée d'avance (0.4.4) : habits + masque + gants tant que vous n'avez rien, habits seuls tant que
+-- vous êtes masqué. Le masque arrive, elle est déjà chargée : les gants sont posés à la même image.
+local avance: any = nil -- { cle, coll, requete, paire, prete }
+local function lacher_avance()
+    if avance ~= nil then
+        Tenue.rendre(avance.coll)
+        avance = nil
+    end
+end
+local function cle_de(l: { any }, avec: string?, sans_bandeau: boolean): string
+    local t: { string } = {}
+    for _, p in l do
+        if not GANTS[p.cat] and not (sans_bandeau and BANDEAU[p.cat]) then
+            table.insert(t, string.format("%08X:%08X", p.kit, p.var))
+        end
+    end
+    if avec ~= nil then
+        table.insert(t, avec)
+    end
+    table.sort(t)
+    return table.concat(t, " ")
+end
+local function prevoir(ped: string, l: { any }, paire: Paire, s: string)
+    local masque: string? = nil
+    if bandeau then
+        for _, p in l do
+            if BANDEAU[p.cat] then
+                masque = string.format("%08X:%08X", p.kit, p.var)
+            end
+        end
+        if masque ~= nil and vise.storage.get("gants_masque_" .. s) ~= masque then
+            vise.storage.set("gants_masque_" .. s, masque) -- le prochain sera sans doute le même
+        end
+    else
+        local v = vise.storage.get("gants_masque_" .. s)
+        masque = if type(v) == "string" and #v == 17 then v else nil
+        if masque == nil then
+            return
+        end
+    end
+    local cle = (if bandeau then "sans " else "avec ") .. cle_de(l, if bandeau then nil else masque, true)
+    if avance == nil or avance.cle ~= cle or avance.paire ~= paire then
+        lacher_avance()
+        local coll = Tenue.copier(ped)
+        if coll == nil then
+            return
+        end
+        avance = { cle = cle, coll = coll, paire = paire, prete = false, rate = false }
+        for _, p in l do
+            if GANTS[p.cat] or BANDEAU[p.cat] then
+                appel("MISC::_REMOVE_OUTFIT_COLLECTION_ITEM", "i32,u32->b", coll, p.kit)
+            end
+        end
+        if not bandeau then
+            local m = masque :: string
+            local piece = "0x" .. string.sub(m, 10, 17) .. string.sub(m, 1, 8)
+            avance.rate = not vrai("MISC::_INSERT_OUTFIT_COLLECTION_ITEM", "i32,u64->b", coll, piece) or not inserer(coll, paire)
+        end
+        avance.rate = avance.rate or not vrai("VISE::_LOAD_OUTFIT_COLLECTION", "i32->b", coll)
+        if avance.rate then
+            log("tenue d'avance refusée")
+        end
+    end
+    local a = avance
+    if a.rate or a.prete then
+        return
+    end
+    if a.requete == nil then
+        local ok, q = appel("MISC::_GET_APPEARANCE_OF_OUTFIT_COLLECTION", "i32->h", a.coll)
+        if not ok or type(q) ~= "string" or #q ~= 16 or string.sub(q, 1, 8) == VIDE then
+            return
+        end
+        a.requete = q
+    end
+    if vrai("MISC::_HAS_OUTFIT_REQUEST_LOADED", "h->b", a.requete) then
+        a.prete = true
+        log("tenue d'avance prête (" .. (if bandeau then "sans" else "avec") .. " gants)")
+    end
+end
+
 local avancer: (number) -> ()
 local function commencer(ped: string, l: { any }, paire: Paire?)
+    local a = avance
+    if a ~= nil and a.requete ~= nil and (paire == nil or a.paire == paire)
+        and a.cle == (if paire ~= nil then "avec " else "sans ") .. cle_de(l, nil, false) then
+        avance = nil -- elle passe au travail en cours, qui la rendra
+        travail = { ped = ped, coll = a.coll, avant = Tenue.copier(ped), requete = a.requete, paire = paire, t = 0.0, phase = "charge", avant_l = l }
+        if travail.avant == nil then
+            finir(false, "copie de votre tenue refusée")
+            return
+        end
+        table.insert(poses, T)
+        avancer(0)
+        return
+    end
     local coll, avant = Tenue.copier(ped), Tenue.copier(ped)
     travail = { ped = ped, coll = coll, avant = avant, paire = paire, t = 0.0, phase = "charge", avant_l = l }
     if coll == nil or avant == nil then
@@ -334,6 +435,19 @@ end
 
 -- À chaque image --------------------------------------------------------------------------------------------
 local vus, pieces_vues = "?", ""
+local function deguise(): boolean
+    if vise.exports.has("infiltration.role") then
+        local ok, role = pcall(vise.exports.call, "infiltration.role")
+        if ok and role ~= nil then
+            return true
+        end
+    end
+    if vise.exports.has("infiltration.deguise") then -- vrai aussi quand le déguisement est grillé
+        local ok, oui = pcall(vise.exports.call, "infiltration.deguise")
+        return ok and oui == true
+    end
+    return false
+end
 local dernier: string? = nil
 local function tick(dt: number)
     T += dt
@@ -354,6 +468,7 @@ local function tick(dt: number)
         ped_vu, echecs, reessai, bandeau_depuis = ped, 0, T + 2, T
         dernier = nil
         lacher_prep()
+        lacher_avance()
     end
     local s = sexe(ped)
     local paire = (CHOIX :: any)[s][rang(s)] :: Paire
@@ -375,13 +490,17 @@ local function tick(dt: number)
     end
     local b, nous, autres, traces = false, false, false, {}
     for _, p in l do
+        if NOTRES[p.kit] and p.cat == 0 then
+            p.cat = vise.joaat("gloves")
+        end
         if BANDEAU[p.cat] or GANTS[p.cat] then
             table.insert(traces, string.format("%08X:%08X (%s)", p.kit, p.var, if GANTS[p.cat] then "gants" else "visage"))
         end
         b = b or BANDEAU[p.cat] == true
         if GANTS[p.cat] then
-            nous = nous or p.kit == posee
-            autres = autres or p.kit ~= posee
+            local a_nous = p.kit == posee or NOTRES[p.kit] == true -- remis avec une tenue, ils restaient : on ne les savait plus à nous
+            nous = nous or a_nous
+            autres = autres or not a_nous
         end
     end
     -- Mesure (0.4.2) : toutes les pièces portées, à chaque changement, pour savoir comment le jeu range son bandeau.
@@ -424,6 +543,11 @@ local function tick(dt: number)
     local voulus = bandeau or T < force_fin
     local mettre = voulus and not autres and (not nous or posee ~= paire.kit or T < force_fin and force_fin - T > ESSAI - 1)
     if not mettre and not (nous and not voulus) then
+        if prep ~= nil and prep.pret and not autres and bandeau == nous and T - bandeau_depuis > 1 and not deguise() then
+            prevoir(ped, l, paire, s)
+        else
+            lacher_avance()
+        end
         return
     end
     if mettre and (prep == nil or not prep.pret) then
@@ -435,17 +559,8 @@ local function tick(dt: number)
         or vrai("PED::IS_PED_RAGDOLL", "h->b", ped) then
         return
     end
-    if vise.exports.has("infiltration.role") then
-        local okr, role = pcall(vise.exports.call, "infiltration.role")
-        if okr and role ~= nil then
-            return
-        end
-    end
-    if vise.exports.has("infiltration.deguise") then -- vrai aussi quand le déguisement est grillé
-        local okd, oui = pcall(vise.exports.call, "infiltration.deguise")
-        if okd and oui == true then
-            return
-        end
+    if deguise() then
+        return
     end
     commencer(ped, l, if mettre then paire else nil)
 end
@@ -457,6 +572,7 @@ vise.on_unload(function()
         Tenue.rendre(travail.avant)
         travail = nil
     end
+    lacher_avance()
     lacher_prep()
 end)
 

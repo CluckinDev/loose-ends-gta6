@@ -8,5 +8,5 @@ mkdir -p dist/pengvin
 cp -r loose_ends dist/pengvin/
 cp README.md LICENSE dist/pengvin/loose_ends/
 if [ -d licenses ]; then cp -r licenses dist/pengvin/loose_ends/; fi
-(cd dist/pengvin && zip -qrX ../loose-ends-0.4.3-pengvin.zip loose_ends)
+(cd dist/pengvin && zip -qrX ../loose-ends-0.4.5-pengvin.zip loose_ends)
 rm -rf dist/pengvin dist/vise
